@@ -59,29 +59,31 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen px-4 py-6 md:px-8 md:py-8">
       <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-7xl flex-col">
-        <header className="flex flex-col gap-4 rounded-[28px] border border-white/8 bg-black/10 px-5 py-4 backdrop-blur md:flex-row md:items-center md:justify-between md:px-6">
-          <div className="flex items-center gap-3">
-            <div className="h-14 w-14 overflow-hidden rounded-2xl border border-white/10 bg-white/5">
-              <img
-                src="/barangay-logo.png"
-                alt="Barangay Sugod Incident Report System"
-                className="h-full w-full object-cover"
-              />
+        <header className="sticky top-3 z-20 w-full max-w-md self-start rounded-[28px] border border-white/8 bg-[rgba(12,17,26,0.88)] px-5 py-4 backdrop-blur-xl md:static md:max-w-none md:self-auto md:bg-black/10">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-14 w-14 overflow-hidden rounded-2xl border border-white/10 bg-white/5">
+                <img
+                  src="/barangay-logo.png"
+                  alt="Barangay Sugod Incident Report System"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.24em] text-red-200/80">Valencia City, Bukidnon</p>
+                <h1 className="text-xl font-bold leading-tight text-white md:text-2xl">Barangay Sugod Incident Report System</h1>
+              </div>
             </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-red-200/80">Valencia City, Bukidnon</p>
-              <h1 className="text-xl font-bold text-white md:text-2xl">Barangay Sugod Incident Report System</h1>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap gap-3">
-            <Link to="/login" className="btn-secondary">
-              Sign in
-            </Link>
-            <Link to="/register" className="btn-primary inline-flex items-center gap-2">
-              Create account
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link to="/login" className="btn-secondary">
+                Sign in
+              </Link>
+              <Link to="/register" className="btn-primary inline-flex items-center gap-2">
+                Create account
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
         </header>
 

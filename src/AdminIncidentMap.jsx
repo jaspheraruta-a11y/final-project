@@ -186,16 +186,26 @@ function createOriginIcon({ tone = 'office', label = 'Origin' } = {}) {
 }
 
 function buildIncidentPopup(incident) {
+  const isEmergency = incident.sourceType === 'emergency_call'
+  const showDispatch = isEmergency && (incident.response_status || 'pending') === 'pending'
+  const showResolve = isEmergency && !['resolved', 'cancelled'].includes(incident.response_status)
+
   return `
-    <div class="futuristic-popup">
+    <div class="futuristic-popup" data-popup-incident="${escapeHtml(incident.id)}">
       <p class="futuristic-popup__eyebrow">${escapeHtml(getSignalStatusLabel(incident))}</p>
       <p class="futuristic-popup__title">${escapeHtml(incident.title || 'Incident')}</p>
       <p class="futuristic-popup__body">${escapeHtml(incident.location || 'No address provided')}</p>
       <p class="futuristic-popup__meta">${escapeHtml(
-        incident.sourceType === 'emergency_call'
+        isEmergency
           ? `Hotline ${incident.phone_number_called || ''}`.trim()
           : PRIORITY_LABELS[incident.priority] || 'Normal priority'
       )}</p>
+      ${isEmergency ? `
+        <div class="futuristic-popup__actions" style="margin-top: 0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+          ${showDispatch ? `<button data-popup-action="dispatch" type="button" class="futuristic-popup__button">Dispatch Unit</button>` : ''}
+          ${showResolve ? `<button data-popup-action="resolve" type="button" class="futuristic-popup__button">Resolve</button>` : ''}
+        </div>
+      ` : ''}
     </div>
   `
 }
@@ -240,6 +250,7 @@ export default function AdminIncidentMap() {
   const routeLayerRef = useRef(null)
   const routeOriginMarkerRef = useRef(null)
   const officeMarkerRef = useRef(null)
+  const mapIncidentsRef = useRef([])
   const lastAutoRouteKeyRef = useRef('')
   const hasInitializedViewportRef = useRef(false)
   const hqRouteCacheRef = useRef(new Map())
@@ -277,6 +288,8 @@ export default function AdminIncidentMap() {
 
   const selectedIncident =
     mapIncidents.find(incident => incident.id === selectedIncidentId) || mapIncidents[0] || null
+
+  mapIncidentsRef.current = mapIncidents
 
   const officeOrigin = (() => {
     const lat = toNumber(systemSettings.office_latitude)
@@ -358,12 +371,17 @@ export default function AdminIncidentMap() {
       markerLayerRef.current = L.layerGroup().addTo(map)
       dispatchLayerRef.current = L.layerGroup().addTo(map)
       mapInstanceRef.current = map
+
+      document.addEventListener('click', handlePopupActionClick)
+
       setTimeout(() => map.invalidateSize(), 0)
     } catch (err) {
       setMapError(err.message || 'Unable to load the incident map.')
     }
 
     return () => {
+      document.removeEventListener('click', handlePopupActionClick)
+
       mapInstanceRef.current?.remove()
       mapInstanceRef.current = null
       markerLayerRef.current = null
@@ -559,7 +577,12 @@ export default function AdminIncidentMap() {
 
       await loadEmergencyCalls()
 
+      if (nextStatus === 'responding') {
+        handleRoute({ silent: true, useCurrentLocation: true })
+      }
+
       if (['rescued', 'resolved', 'cancelled'].includes(nextStatus)) {
+        mapInstanceRef.current?.closePopup()
         const nextAvailable = mapIncidents.find(item => item.id !== signal.id)
         setSelectedIncidentId(nextAvailable?.id || '')
         setHoveredIncidentId('')
@@ -569,6 +592,31 @@ export default function AdminIncidentMap() {
       setEmergencyActionError(err.message || 'Unable to update emergency status right now.')
     } finally {
       setEmergencyActionLoading('')
+    }
+  }
+
+  async function dispatchResponder(signal) {
+    if (!signal) return
+    setRouteMode('current')
+    await updateEmergencyResponseStatus(signal, 'responding')
+  }
+
+  function handlePopupActionClick(event) {
+    const actionButton = event.target.closest('[data-popup-action]')
+    if (!actionButton) return
+
+    const popupRoot = event.target.closest('[data-popup-incident]')
+    if (!popupRoot) return
+
+    const incidentId = popupRoot.getAttribute('data-popup-incident')
+    const incident = mapIncidentsRef.current.find(item => item.id === incidentId)
+    if (!incident) return
+
+    const action = actionButton.getAttribute('data-popup-action')
+    if (action === 'dispatch') {
+      dispatchResponder(incident)
+    } else if (action === 'resolve') {
+      updateEmergencyResponseStatus(incident, 'resolved')
     }
   }
 
@@ -593,7 +641,11 @@ export default function AdminIncidentMap() {
         title: officeOrigin.label || DEFAULT_BARANGAY_HQ.label,
       })
         .addTo(dispatchLayerRef.current)
-        .bindPopup(buildOfficePopup(officeOrigin), { className: 'futuristic-popup-wrap' })
+        .bindPopup(buildOfficePopup(officeOrigin), {
+          className: 'futuristic-popup-wrap',
+          closeButton: true,
+          closeOnClick: true,
+        })
       bounds.push([officeOrigin.lat, officeOrigin.lng])
     }
 
@@ -621,7 +673,11 @@ export default function AdminIncidentMap() {
         title: incident.title || 'Incident report',
       })
         .addTo(markerLayerRef.current)
-        .bindPopup(buildIncidentPopup(incident), { className: 'futuristic-popup-wrap' })
+        .bindPopup(buildIncidentPopup(incident), {
+          className: 'futuristic-popup-wrap',
+          closeButton: true,
+          closeOnClick: true,
+        })
 
       marker.on('click', () => {
         setSelectedIncidentId(incident.id)
@@ -684,7 +740,7 @@ export default function AdminIncidentMap() {
     markerEntry?.marker?.openPopup()
   }
 
-  async function handleRoute({ silent = false } = {}) {
+  async function handleRoute({ silent = false, useCurrentLocation = false } = {}) {
     if (!selectedIncident) {
       if (!silent) setRouteError('Choose an incident first.')
       return
@@ -700,19 +756,19 @@ export default function AdminIncidentMap() {
     setRouteSummary(null)
     setRouteSteps([])
 
-    if (routeMode === 'office') {
-      if (!officeOrigin) {
-        if (!silent) setRouteError('Set your dispatch origin coordinates in Admin Settings first.')
-        return
-      }
-      origin = officeOrigin
-    } else {
+    if (useCurrentLocation || routeMode === 'current') {
       try {
         origin = await getCurrentLocation()
       } catch (err) {
         if (!silent) setRouteError(err.message || 'Unable to get your current location.')
         return
       }
+    } else {
+      if (!officeOrigin) {
+        if (!silent) setRouteError('Set your dispatch origin coordinates in Admin Settings first.')
+        return
+      }
+      origin = officeOrigin
     }
 
     setRouting(true)
@@ -740,7 +796,7 @@ export default function AdminIncidentMap() {
       setRouteSummary({
         distance: formatDistance(route.distanceMeters),
         duration: formatDuration(route.durationSeconds),
-        startAddress: origin.label || (routeMode === 'office' ? 'Dispatch origin' : 'Your current location'),
+        startAddress: origin.label || (useCurrentLocation || routeMode === 'current' ? 'Your current location' : 'Dispatch origin'),
         endAddress: selectedIncident.location || 'Destination',
       })
       setRouteSteps(route.steps)
@@ -888,13 +944,10 @@ export default function AdminIncidentMap() {
           </div>
 
           <div className="admin-map-canvas-wrap">
-            <div className="admin-map-overlay admin-map-overlay--top">
-              <span>Grid online</span>
-              <span>Pulse on hover</span>
-              {routeSummary && <span>{routeSummary.distance} · {routeSummary.duration}</span>}
-            </div>
             <div ref={mapNodeRef} className="admin-map-canvas h-[32rem] lg:h-[38rem]" />
-            <div className="admin-map-overlay admin-map-overlay--bottom">
+          </div>
+          <div className="border-t border-white/8 bg-[#07101b]/72 px-4 py-4 md:px-5">
+            <div className="rounded-[20px] border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-[#c4ccd8]">
               {!selectedIncident ? (
                 'Click a live pin to focus the map.'
               ) : (
@@ -990,11 +1043,11 @@ export default function AdminIncidentMap() {
                     <div className="mt-4 flex flex-wrap gap-3">
                       <button
                         type="button"
-                        onClick={() => updateEmergencyResponseStatus(selectedIncident, 'responding')}
+                        onClick={() => dispatchResponder(selectedIncident)}
                         disabled={emergencyActionLoading === 'responding' || selectedIncident.response_status === 'responding'}
                         className="btn-secondary text-sm disabled:opacity-60"
                       >
-                        {emergencyActionLoading === 'responding' ? 'Saving...' : 'Mark responding'}
+                        {emergencyActionLoading === 'responding' ? 'Dispatching...' : 'Dispatch responder'}
                       </button>
                       <button
                         type="button"
@@ -1002,7 +1055,7 @@ export default function AdminIncidentMap() {
                         disabled={emergencyActionLoading === 'rescued'}
                         className="btn-secondary text-sm disabled:opacity-60"
                       >
-                        {emergencyActionLoading === 'rescued' ? 'Saving...' : 'Mark rescued'}
+                        {emergencyActionLoading === 'rescued' ? 'Saving...' : 'Rescue'}
                       </button>
                       <button
                         type="button"
@@ -1049,7 +1102,7 @@ export default function AdminIncidentMap() {
                   >
                     Focus on live map
                   </button>
-                  {selectedIncident.sourceType !== 'emergency_call' && directionsLink && (
+                  {directionsLink && (
                     <a
                       href={directionsLink}
                       className="btn-secondary text-sm"
@@ -1265,15 +1318,33 @@ export default function AdminIncidentMap() {
                     <p className="mt-1 text-xs text-[#9ba7b7]">Closed: {formatDate(signal.resolved_at)}</p>
                   )}
                   <div className="mt-4 flex flex-wrap gap-3">
-                    {hasCoordinates(signal.latitude, signal.longitude) && ACTIVE_EMERGENCY_STATUSES.includes(signal.response_status || 'pending') && (
+                    {hasCoordinates(signal.latitude, signal.longitude) && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedIncidentId(signal.id)
-                        }}
+                        onClick={() => setSelectedIncidentId(signal.id)}
                         className="text-xs text-[#f19b96] transition hover:text-white"
                       >
-                        Focus on map
+                        View on map
+                      </button>
+                    )}
+                    {signal.response_status === 'pending' && (
+                      <button
+                        type="button"
+                        onClick={() => dispatchResponder(signal)}
+                        disabled={emergencyActionLoading === 'responding'}
+                        className="text-xs rounded-lg border border-[#F9A825]/35 px-3 py-1.5 text-[#F9E06A] hover:bg-[#F9A825]/10 disabled:opacity-50"
+                      >
+                        {emergencyActionLoading === 'responding' ? 'Dispatching...' : 'Dispatch Unit'}
+                      </button>
+                    )}
+                    {signal.response_status !== 'resolved' && signal.response_status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => updateEmergencyResponseStatus(signal, 'resolved')}
+                        disabled={emergencyActionLoading === 'resolved'}
+                        className="text-xs rounded-lg border border-[#2E7D32]/35 px-3 py-1.5 text-[#C1ECCF] hover:bg-[#2E7D32]/10 disabled:opacity-50"
+                      >
+                        {emergencyActionLoading === 'resolved' ? 'Saving...' : 'Resolved'}
                       </button>
                     )}
                     {!ACTIVE_EMERGENCY_STATUSES.includes(signal.response_status || 'pending') && (

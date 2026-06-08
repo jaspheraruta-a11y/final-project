@@ -17,6 +17,7 @@ export function useIncidents(filters = {}, options = {}) {
 
   const fetchIncidents = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
       const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 1000))
       const currentPage = Math.max(1, Number(page) || 1)
@@ -67,6 +68,8 @@ export function useIncidents(filters = {}, options = {}) {
       setIncidents(data || [])
       setTotal(typeof count === 'number' ? count : data?.length ?? 0)
     } catch (err) {
+      setIncidents([])
+      setTotal(0)
       setError(err.message)
     } finally {
       setLoading(false)

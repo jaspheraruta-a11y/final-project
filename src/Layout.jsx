@@ -363,7 +363,7 @@ export default function Layout({ children }) {
       )}
 
       <div className="flex-1 flex flex-col min-h-screen overflow-x-hidden">
-        <div className="no-print lg:hidden flex items-center gap-3 px-4 py-3 border-b border-[#1E1E1E]/60 bg-[#121212]/80 backdrop-blur-sm">
+        <div className="no-print fixed inset-x-0 top-0 z-40 lg:hidden flex items-center gap-3 px-4 py-3 border-b border-[#1E1E1E]/60 bg-[#121212]/92 backdrop-blur-xl">
           <button onClick={() => setMobileOpen(true)} className="p-2 rounded-lg bg-[#1E1E1E] text-[#F5F5F5]">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -373,7 +373,7 @@ export default function Layout({ children }) {
           <img src={logoSrc} alt="Barangay Sugod Incident Report System" className="w-9 h-9 rounded-lg object-cover border border-[#1E1E1E]/60 ml-auto" />
         </div>
 
-        <main className="flex-1 p-6 lg:p-8">
+        <main className="flex-1 p-6 pt-24 lg:p-8">
           {!isOperationalRole(profile?.role) && (
             <div className="no-print mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 rounded-xl bg-[#C62828] text-[#F5F5F5] shadow-lg shadow-[#C62828]/35">

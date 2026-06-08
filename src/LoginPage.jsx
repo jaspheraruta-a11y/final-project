@@ -17,7 +17,6 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState(false)
-  const [portalCheckPending, setPortalCheckPending] = useState(false)
   const notice = location.state?.notice || ''
 
   async function ensureProfileRow(authUser) {
@@ -101,8 +100,6 @@ export default function LoginPage() {
   useEffect(() => {
     if (authLoading) return
     if (!user) return
-    if (portalCheckPending) return
-
     if (isUnverifiedResident(profile)) {
       navigate('/profile', { replace: true })
       return
@@ -121,41 +118,33 @@ export default function LoginPage() {
     }
 
     go()
-  }, [authLoading, user, profile?.role, profile?.status, portalCheckPending, navigate])
+  }, [authLoading, user, profile?.role, profile?.status, navigate])
 
   async function handleSubmit(e) {
     e.preventDefault()
     setLoading(true)
-    setPortalCheckPending(true)
     setError('')
 
     try {
       await signIn(form.email, form.password)
-
       const { data: userData } = await supabase.auth.getUser()
       const authUser = userData?.user
-
       if (authUser) {
-        const row = await ensureProfileRow(authUser)
-        const actualRole = row?.role || authUser.user_metadata?.role || 'user'
-
-        if (isUnverifiedResident(row)) {
-          setPortalCheckPending(false)
-          navigate('/profile', { replace: true })
-          return
-        }
-
-        setPortalCheckPending(false)
-        navigate(getHomeRouteForRole(actualRole), { replace: true })
-        return
+        await ensureProfileRow(authUser)
       }
     } catch (err) {
       setError(err.message)
-    } finally {
-      setPortalCheckPending(false)
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!loading) return
+    if (authLoading) return
+    if (user) return
+
+    setLoading(false)
+  }, [loading, authLoading, user])
 
   async function handleGoogleSignIn() {
     setError('')
@@ -243,11 +232,11 @@ export default function LoginPage() {
                 required
               />
             </div>
-            <button type="submit" className="btn-primary w-full" disabled={loading}>
+            <button type="submit" className="btn-primary w-full" disabled={loading || authLoading}>
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Signing in...
+                  Preparing your portal...
                 </span>
               ) : 'Sign in'}
             </button>

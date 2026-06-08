@@ -10,18 +10,23 @@ export default function IncidentCard({ incident, isAdmin = false, onArchive, onR
   const canView = !isAdmin
   const mapUrl = buildMapLink(incident)
   const adminMapUrl = `/admin/map?incident=${encodeURIComponent(incident.id)}${incident.status === 'resolved' ? '&showResolved=1' : ''}`
+  const createdAt = incident.created_at || incident.date
+  const formattedDate = createdAt ? format(new Date(createdAt), 'MMM d, yyyy') : 'Date unavailable'
+  const title = incident.title || 'Untitled incident'
+  const location = incident.location || 'Location not provided'
+  const description = incident.description || 'No description provided.'
 
   return (
     <div className="card p-5 hover:border-[#455A64]/80 transition-all group">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-white text-sm truncate group-hover:text-[#F4CBC6] transition-colors">
-            {incident.title}
+            {title}
           </h3>
           <p className="text-xs text-[#9E9E9E] mt-0.5 flex items-center gap-1.5">
-            <span>{incident.location}</span>
+            <span>{location}</span>
             <span>-</span>
-            <span>{format(new Date(incident.created_at), 'MMM d, yyyy')}</span>
+            <span>{formattedDate}</span>
           </p>
           {isAdmin && (
             <div className="mt-2 flex items-center gap-2">
@@ -59,15 +64,15 @@ export default function IncidentCard({ incident, isAdmin = false, onArchive, onR
         </div>
       </div>
 
-      <p className="text-[#B0B0B0] text-xs line-clamp-2 mb-4">{incident.description}</p>
+      <p className="text-[#B0B0B0] text-xs line-clamp-2 mb-4">{description}</p>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2 flex-wrap">
           <IncidentTypeBadge type={incident.incident_type} />
           {incident.priority && <PriorityBadge priority={incident.priority} />}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {canView && (
             <Link to={`/my-incidents/${incident.id}`}
               className="text-xs text-[#8AB4F8] hover:text-white font-medium transition-colors px-3 py-1.5 rounded-lg hover:bg-[#1E1E1E]">
